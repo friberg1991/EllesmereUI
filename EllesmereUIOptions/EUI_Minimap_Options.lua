@@ -8,6 +8,67 @@ local ADDON_NAME = "EllesmereUIMinimap"
 local ns = EllesmereUI._ModuleNS[ADDON_NAME]  -- module namespace (published by the module at its load)
 if not ns then return end  -- module disabled: no options page
 
+-- The minimap border and rounding look picks over the minimap table m. The
+-- DISPLAY rows and Appearance Windows adapter call these so both write the
+-- same keys.
+local Look = {}
+ns.EMM_Look = Look
+function Look.Radius(m, v)
+    m.borderCornerRadius = (v and v > 0) and v or nil
+end
+function Look.BorderStyle(m, v)
+    m.borderTexture = v
+    m.borderTextureOffset = nil
+    m.borderTextureOffsetY = nil
+    m.borderTextureShiftX = nil
+    m.borderTextureShiftY = nil
+    local col, behind = EllesmereUI.GetBorderStyleSelectDefaults(v)
+    m.borderColor = col
+    m.borderA = 1
+    m.borderBehind = behind
+    m.borderUseClassColor = false
+    m.useClassColor = false
+    local defSz = EllesmereUI.GetBorderDefaultSize("minimap", v)
+    if defSz then m.borderSize = defSz end
+    if m.borderSizePx then m.borderSizePx = false end
+end
+function Look.BorderSizeSpec(get, extra)
+    local spec = extra or {}
+    local function Rect(m)
+        if ns.MinimapFvSquare and ns.MinimapFvSquare() then return true end
+        local s = m and m.shape or "square"
+        return s == "square" or s == "rectangular"
+    end
+    spec.getStep = function() local m = get(); return (m and m.borderSize) or 1 end
+    spec.setStep = function(v) local m = get(); if m then m.borderSize = v end end
+    spec.getTex = function()
+        local m = get()
+        if not Rect(m) then return "solid" end
+        return (m and m.borderTexture) or "solid"
+    end
+    spec.getPx = function()
+        local m = get()
+        if not Rect(m) then return nil end
+        return m and m.borderSizePx
+    end
+    spec.setPx = function(v)
+        local m = get()
+        if not Rect(m) then return end
+        if m then m.borderSizePx = v end
+    end
+    return spec
+end
+function Look.SetBorderMode(m, mode)
+    m.borderUseClassColor = mode == "class"
+    m.useClassColor = mode == "accent"
+end
+function Look.SetBorderCustom(m, r, g, b, a)
+    m.borderColor = { r = r, g = g, b = b }
+    m.borderA = a
+    m.borderUseClassColor = false
+    m.useClassColor = false
+end
+
 local PAGE_CHAT          = "Chat"
 local PAGE_MINIMAP       = "Minimap"
 local PAGE_FRIENDS       = "Friends"
@@ -351,20 +412,7 @@ initFrame:SetScript("OnEvent", function(self)
               getValue=function() local m = MinimapDB(); return (m and m.borderTexture) or "solid" end,
               setValue=function(v)
                   local m = MinimapDB(); if not m then return end
-                  m.borderTexture = v
-                  m.borderTextureOffset = nil
-                  m.borderTextureOffsetY = nil
-                  m.borderTextureShiftX = nil
-                  m.borderTextureShiftY = nil
-                  local _bcol, _bbehind = EllesmereUI.GetBorderStyleSelectDefaults(v)
-                  m.borderColor = _bcol
-                  m.borderA = 1
-                  m.borderBehind = _bbehind
-                  m.borderUseClassColor = false
-                  m.useClassColor = false
-                  local defSz = EllesmereUI.GetBorderDefaultSize("minimap", v)
-                  if defSz then m.borderSize = defSz end
-                  if m.borderSizePx then m.borderSizePx = false end
+                  Look.BorderStyle(m, v)
                   RefreshMinimap()
                   -- Rebuild: the Width | Height Offset row follows the Solid / textured pick.
                   EllesmereUI:RefreshPage(true)
@@ -373,23 +421,8 @@ initFrame:SetScript("OnEvent", function(self)
             -- square and rectangular border reads the texture and the exact size; the
             -- circle disc grows by the legacy step alone, so there the slider is a plain
             -- 0-4 view of that step and never stores an exact size it cannot draw.
-            EllesmereUI.BlizzStyle.Gate("minimap", EllesmereUI.BorderPxSliderCfg{
-              text="Border Size", trackWidth=120,
-              getStep=function() local m = MinimapDB(); return (m and m.borderSize) or 1 end,
-              setStep=function(v) local m = MinimapDB(); if m then m.borderSize = v end end,
-              getTex=function()
-                  if not ShapeUsesRectLayout() then return "solid" end
-                  local m = MinimapDB(); return (m and m.borderTexture) or "solid"
-              end,
-              getPx=function()
-                  if not ShapeUsesRectLayout() then return nil end
-                  local m = MinimapDB(); return m and m.borderSizePx
-              end,
-              setPx=function(v)
-                  if not ShapeUsesRectLayout() then return end
-                  local m = MinimapDB(); if m then m.borderSizePx = v end
-              end,
-              apply=RefreshMinimap })
+            EllesmereUI.BlizzStyle.Gate("minimap", EllesmereUI.BorderPxSliderCfg(
+                Look.BorderSizeSpec(MinimapDB, { text="Border Size", trackWidth=120, apply=RefreshMinimap })))
         );  y = y - h
 
         -- Row 3b: Width Offset | Height Offset. The textured border's outward offsets
@@ -420,7 +453,8 @@ initFrame:SetScript("OnEvent", function(self)
             end
         end
 
-        -- Inline cog for border options (left region); only shown for textured styles
+        -- Inline cog for border options (left region): Corner Radius, Button Corner Radius,
+        -- and textured-border Shift X / Shift Y / Show Behind.
         do
             local rgn = borderRow._leftRegion
             local function BorderTex()
@@ -429,10 +463,60 @@ initFrame:SetScript("OnEvent", function(self)
             local function BorderSz()
                 local m = MinimapDB(); return (m and m.borderSize) or 1
             end
+            local function RadiusDisabled()
+                if EllesmereUI.BlizzStyle.Get("minimap") then return true end
+                if not ShapeUsesRectLayout() or ns.MinimapFvSquare() then return true end
+                return not EllesmereUI.RoundedStyleOK(BorderTex())
+            end
+            local function RadiusDisabledTip()
+                if EllesmereUI.BlizzStyle.Get("minimap") then
+                    return EllesmereUI.DisabledTooltip(EllesmereUI.BlizzStyle.Label("minimap"), "disabled")
+                end
+                if not ShapeUsesRectLayout() or ns.MinimapFvSquare() then
+                    return "This option requires the Square or Rectangular shape."
+                end
+                return "This option requires the Solid, Glow or Shadow border style."
+            end
+            local function EffectiveMapRadius(m)
+                if not m or not ShapeUsesRectLayout() or ns.MinimapFvSquare() then return 0 end
+                if not EllesmereUI.RoundedStyleOK((m and m.borderTexture) or "solid") then return 0 end
+                return m.borderCornerRadius or 0
+            end
+            local function AutoBtnRadius(mapR)
+                return (mapR and mapR > 0) and math.min(EllesmereUI.ROUNDED_MAX_RADIUS or 16, math.floor(mapR + 0.5)) or 0
+            end
+            local radiusRow = EllesmereUI.AuraRadiusRow(
+                function() local m = MinimapDB(); return (m and m.borderCornerRadius) or 0 end,
+                function(v)
+                    local m = MinimapDB(); if not m then return end
+                    Look.Radius(m, v)
+                    RefreshMinimap()
+                    EllesmereUI:RefreshPage()
+                end,
+                RadiusDisabled)
+            radiusRow.disabledTooltip = RadiusDisabledTip
+            radiusRow.rawTooltip = true
             local cogBtn = EllesmereUI.BuildInlineCog(rgn, {
                 title = "Border Options",
                 rows = {
+                    radiusRow,
+                    { type = "slider", label = "Button Corner Radius", min = 0, max = EllesmereUI.ROUNDED_MAX_RADIUS or 16, step = 1,
+                      tooltip = "Rounds the minimap buttons, zone and clock boxes, and addon button icons. Follows the map's corner radius by default.",
+                      get = function()
+                          local m = MinimapDB()
+                          if m and m.buttonCornerRadius ~= nil then return m.buttonCornerRadius end
+                          return AutoBtnRadius(EffectiveMapRadius(m))
+                      end,
+                      set = function(v)
+                          local m = MinimapDB(); if not m then return end
+                          local auto = AutoBtnRadius(EffectiveMapRadius(m))
+                          m.buttonCornerRadius = (v ~= auto) and v or nil
+                          RefreshMinimap()
+                      end },
                     { type = "slider", label = "Shift X", min = -10, max = 10, step = 1,
+                      disabled = function() return not ShapeUsesRectLayout() or BorderTex() == "solid" end,
+                      disabledTooltip = "This option requires a textured border style.",
+                      rawTooltip = true,
                       get = function()
                           local m = MinimapDB()
                           local v = m and m.borderTextureShiftX
@@ -446,6 +530,9 @@ initFrame:SetScript("OnEvent", function(self)
                           RefreshMinimap()
                       end },
                     { type = "slider", label = "Shift Y", min = -10, max = 10, step = 1,
+                      disabled = function() return not ShapeUsesRectLayout() or BorderTex() == "solid" end,
+                      disabledTooltip = "This option requires a textured border style.",
+                      rawTooltip = true,
                       get = function()
                           local m = MinimapDB()
                           local v = m and m.borderTextureShiftY
@@ -459,6 +546,9 @@ initFrame:SetScript("OnEvent", function(self)
                           RefreshMinimap()
                       end },
                     { type = "toggle", label = "Show Behind",
+                      disabled = function() return not ShapeUsesRectLayout() end,
+                      disabledTooltip = "This option requires the Square or Rectangular shape.",
+                      rawTooltip = true,
                       get = function() local m = MinimapDB(); return (m and m.borderBehind) or false end,
                       set = function(v)
                           local m = MinimapDB(); if not m then return end
@@ -470,8 +560,7 @@ initFrame:SetScript("OnEvent", function(self)
             })
             if not EllesmereUI._prebuilding then
                 local function UpdateCogVis()
-                    local rect = ShapeUsesRectLayout() and not EllesmereUI.BlizzStyle.Get("minimap")
-                    if rect and BorderTex() ~= "solid" then cogBtn:Show() else cogBtn:Hide() end
+                    if not EllesmereUI.BlizzStyle.Get("minimap") then cogBtn:Show() else cogBtn:Hide() end
                 end
                 EllesmereUI.RegisterWidgetRefresh(UpdateCogVis)
                 UpdateCogVis()
@@ -495,8 +584,7 @@ initFrame:SetScript("OnEvent", function(self)
         -- picker's Start chips).
         local function MapBorderSetMode(mode)
             local m = MinimapDB(); if not m then return end
-            m.borderUseClassColor = mode == "class"
-            m.useClassColor = mode == "accent"
+            Look.SetBorderMode(m, mode)
             MapBorderApplied()
         end
         local borderGradient = { tooltip = "Gradient",
@@ -628,8 +716,7 @@ initFrame:SetScript("OnEvent", function(self)
                   end,
                   setValue = function(r, g, b, a)
                       local m = MinimapDB(); if not m then return end
-                      m.borderColor = { r = r, g = g, b = b }
-                      m.borderA = a
+                      Look.SetBorderCustom(m, r, g, b, a)
                       RefreshMinimap()
                   end,
                   -- Preserve BuildColorSwatch's picker click, but while class or accent
@@ -637,8 +724,7 @@ initFrame:SetScript("OnEvent", function(self)
                   onClick = function(self)
                       local m = MinimapDB()
                       if m and (m.borderUseClassColor or m.useClassColor) then
-                          m.borderUseClassColor = false
-                          m.useClassColor = false
+                          Look.SetBorderMode(m, "custom")
                           RefreshMinimap()
                           EllesmereUI:RefreshPage()
                           return
@@ -656,8 +742,7 @@ initFrame:SetScript("OnEvent", function(self)
                   setValue = function() end,
                   onClick = function()
                       local m = MinimapDB(); if not m then return end
-                      m.borderUseClassColor = true
-                      m.useClassColor = false
+                      Look.SetBorderMode(m, "class")
                       RefreshMinimap()
                       EllesmereUI:RefreshPage()
                   end,
@@ -671,8 +756,7 @@ initFrame:SetScript("OnEvent", function(self)
                   setValue = function() end,
                   onClick = function()
                       local m = MinimapDB(); if not m then return end
-                      m.useClassColor = true
-                      m.borderUseClassColor = false
+                      Look.SetBorderMode(m, "accent")
                       RefreshMinimap()
                       EllesmereUI:RefreshPage()
                   end,

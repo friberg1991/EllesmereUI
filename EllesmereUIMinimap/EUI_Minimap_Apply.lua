@@ -90,6 +90,50 @@ function EBS._BorderFollowsAccent(p)
     if p.useClassColor and not p.borderUseClassColor then return true end
     return (p.borderGradientEnabled and p.borderGradientEndMode == "accent") and true or false
 end
+local SQ_ROUND_MASKS = {
+    { pct = 1.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\sq_015.tga" },
+    { pct = 2.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\sq_025.tga" },
+    { pct = 3.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\sq_035.tga" },
+    { pct = 4.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\sq_045.tga" },
+    { pct = 5.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\sq_055.tga" },
+    { pct = 7.0,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\sq_070.tga" },
+    { pct = 9.0,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\sq_090.tga" },
+    { pct = 11.5, path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\sq_115.tga" },
+}
+local RECT_ROUND_MASKS = {
+    { pct = 1.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\rect_015.tga" },
+    { pct = 2.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\rect_025.tga" },
+    { pct = 3.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\rect_035.tga" },
+    { pct = 4.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\rect_045.tga" },
+    { pct = 5.5,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\rect_055.tga" },
+    { pct = 7.0,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\rect_070.tga" },
+    { pct = 9.0,  path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\rect_090.tga" },
+    { pct = 11.5, path = "Interface\\AddOns\\EllesmereUIMinimap\\Media\\rounded\\rect_115.tga" },
+}
+local roundOpts = { roots = {}, textures = {} }
+local function PickRoundMask(list, pct)
+    local best = list[1]
+    local bestDiff = math.abs(pct - best.pct)
+    for i = 2, #list do
+        local diff = math.abs(pct - list[i].pct)
+        if diff < bestDiff then
+            best, bestDiff = list[i], diff
+        end
+    end
+    return best.path
+end
+function EBS._MapCornerRadius(p, shape)
+    if not p or EBS._fvSquare then return 0 end
+    if shape ~= "square" and shape ~= "rectangular" then return 0 end
+    local radius = p.borderCornerRadius or 0
+    if radius < 1 then return 0 end
+    if not EllesmereUI.RoundedStyleOK(p.borderTexture or "solid") then return 0 end
+    return math.min(math.floor(radius + 0.5), EllesmereUI.ROUNDED_MAX_RADIUS)
+end
+local function RoundedMapMask(radius, mapSize, isRect)
+    local pct = (radius / math.max(1, mapSize)) * 100
+    return PickRoundMask(isRect and RECT_ROUND_MASKS or SQ_ROUND_MASKS, pct)
+end
 -- The square border host's color after ApplyBorderStyle drew it (flat = nil)
 -- or on an accent change (flat = true: the flat color is written here when
 -- no Gradient applies).
@@ -308,7 +352,10 @@ local function ApplyMinimap()
     minimap:SetSize(mapSize, mapSize)
     local crop, cropMask = EBS._MapCrop(p, mapSize)
     local maskID = isCircle and 186178 or cropMask or 130937
+    local cornerRadius = blizz and 0 or EBS._MapCornerRadius(p, shape)
+    if cornerRadius > 0 then maskID = RoundedMapMask(cornerRadius, mapSize, isRectangular) end
     minimap:SetMaskTexture(maskID)
+    EBS._SetBoxRadius(blizz and 0 or EBS._ButtonCornerRadius(p, cornerRadius))
     -- Minimap button libraries and map pins read this global to place their
     -- buttons and pins on the map's edge; the 4:3 crop keeps square corners.
     -- Leave a definition another addon made alone.
@@ -404,6 +451,10 @@ local function ApplyMinimap()
             p.borderTextureShiftX, p.borderTextureShiftY,
             "minimap", bs, nil, px, EBS._BorderGradientPainter(p) and true or nil)
         EBS._PaintSquareBorder(host, p, r, g, b, borderA)
+        -- 0 takes off a rounding an earlier pass added.
+        roundOpts.border, roundOpts.style = host, p.borderTexture or "solid"
+        EllesmereUI.RoundCorners(host, cornerRadius, roundOpts)
+        roundOpts.border, roundOpts.style = nil, nil
         if GetFFD(minimap).circBorder then GetFFD(minimap).circBorder:Hide() end
         if GetFFD(minimap).texCircBorder then GetFFD(minimap).texCircBorder:Hide() end
     elseif p.shape == "circle" then
@@ -753,6 +804,7 @@ local function ApplyMinimap()
             clockBg:SetSize(80, 16)
             clockBg:SetPoint("TOP", minimap, "TOP", 0, 7)
             clockBg:SetBackdrop({ bgFile = "Interface\\ChatFrame\\ChatFrameBackground" })
+            EBS._RoundBox(clockBg)
             clockBg:SetFrameLevel(minimap:GetFrameLevel() + EBS._INFO_TEXT_LEVEL)
             clockBg:RegisterForClicks("AnyUp")
             clockBg:SetScript("OnClick", function(_, button)
@@ -891,6 +943,7 @@ local function ApplyMinimap()
             locationBg:SetSize(120, 18)
             locationBg:SetPoint("BOTTOM", minimap, "BOTTOM", 0, -7)
             locationBg:SetBackdrop({ bgFile = "Interface\\ChatFrame\\ChatFrameBackground" })
+            EBS._RoundBox(locationBg)
             locationBg:SetFrameLevel(minimap:GetFrameLevel() + EBS._INFO_TEXT_LEVEL)
             locationBg:RegisterEvent("ZONE_CHANGED")
             locationBg:RegisterEvent("ZONE_CHANGED_INDOORS")
