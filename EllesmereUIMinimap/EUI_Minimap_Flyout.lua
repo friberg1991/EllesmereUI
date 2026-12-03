@@ -220,11 +220,13 @@ function EBS._ShowAddonBtnBox(btn)
         ubg:SetBackdropColor(0, 0, 0, 0.8)
         ubg:SetAllPoints(btn)
         d.ungroupBg = ubg
+        EBS._RoundBox(ubg)
     end
     local ubg = d.ungroupBg
     ubg:SetFrameStrata(btn:GetFrameStrata())
     ubg:SetFrameLevel(btn:GetFrameLevel() - 1)
     ubg:Show()
+    if EBS._boxRadius > 0 then EBS._RoundAddonIcon(btn) end
 end
 
 -- Raise popups an addon parents to its button after layout above the grid. The
@@ -687,6 +689,7 @@ local function CreateFlyoutToggle()
     bg:SetAllPoints(btn)
     bg:SetFrameLevel(btn:GetFrameLevel() - 1)
     btn._bg = bg
+    EBS._RoundBox(bg)
 
     btn:SetScript("OnClick", function(self)
         if GetFFD(self).freeMoveJustDragged then return end
