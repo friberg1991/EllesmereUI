@@ -1079,6 +1079,104 @@ do
 end
 
 -------------------------------------------------------------------------------
+--  Windows: Minimap (its frame border and Corner Radius; the buttons and
+--  clock/zone boxes follow Corner Radius automatically unless overridden)
+-------------------------------------------------------------------------------
+do
+    local MM = "EllesmereUIMinimap"
+    local function Look() local ns = MNS(MM); return ns and ns.EMM_Look end
+    local function Profile() local d = _G._EMM_DB; return d and d.profile end
+    local function DB() local p = Profile(); return p and p.minimap end
+    local function IsRect(m)
+        local ns = MNS(MM)
+        if ns and ns.MinimapFvSquare and ns.MinimapFvSquare() then return true end
+        local s = (m and m.shape) or "square"
+        return s == "square" or s == "rectangular"
+    end
+    local function NeedsRectShape() return { note = EllesmereUI.L("needs the Square or Rectangular shape") } end
+    local function GradientDrawn(m)
+        if not m.borderGradientEnabled or (m.borderSize or 1) <= 0 then return false end
+        if IsRect(m) then
+            local tex = m.borderTexture
+            return Painter(tex ~= "" and tex or nil)
+        end
+        return (m.shape or "square") ~= "textured_circle"
+    end
+    Looks.Register({
+        tab = "windows", id = "minimap", order = 55, folder = MM, style = "minimap",
+        label = EllesmereUI.L("Minimap"),
+        open = { MM, "Minimap", "DISPLAY" },
+        available = function() return Look() ~= nil and DB() ~= nil end,
+        profile = Profile,
+        instances = function(out) local t = DB(); if t then out[1] = { tbl = t, bankPath = { "minimap" } } end end,
+        refresh = function() if _G._EMM_ApplyMinimap then _G._EMM_ApplyMinimap() end end,
+        controls = {
+            radius = {
+                get = function(inst) return inst.tbl.borderCornerRadius or 0 end,
+                keys = function(inst, v, add) add("borderCornerRadius"); add("buttonCornerRadius") end,
+                set = function(inst, v) inst.tbl.buttonCornerRadius = nil; Look().Radius(inst.tbl, v) end,
+                skip = function(inst)
+                    local m = inst.tbl
+                    if not IsRect(m) then return NeedsRectShape() end
+                    if not StyleRounds(m.borderTexture) then return NeedsRound() end
+                end,
+            },
+            borderStyle = {
+                get = function(inst) return inst.tbl.borderTexture or "solid" end,
+                keys = function(inst, v, add)
+                    AddAll(add, { "borderTexture", "borderTextureOffset", "borderTextureOffsetY", "borderTextureShiftX",
+                        "borderTextureShiftY", "borderColor", "borderA", "borderBehind", "borderUseClassColor",
+                        "useClassColor", "borderSize", "borderSizePx" })
+                end,
+                set = function(inst, v) Look().BorderStyle(inst.tbl, v) end,
+                skip = function(inst) if not IsRect(inst.tbl) then return NeedsRectShape() end end,
+            },
+            borderSize = {
+                get = function(inst) local m = inst.tbl; return PxShown(Look().BorderSizeSpec(function() return m end)) end,
+                keys = function(inst, v, add) add("borderSize"); add("borderSizePx") end,
+                set = function(inst, v) local m = inst.tbl; PxPick(Look().BorderSizeSpec(function() return m end), v) end,
+                skip = function(inst, v)
+                    local m = inst.tbl
+                    if not IsRect(m) then
+                        if (m.shape or "square") == "textured_circle" then return NeedsRectShape() end
+                        if v and v > 4 then return UpToFour() end
+                    end
+                end,
+            },
+            borderColor = {
+                supports = { custom = true, class = true, accent = true },
+                get = function(inst)
+                    local m = inst.tbl
+                    local a = m.borderA
+                    if a == nil then a = 1 end
+                    local c = m.borderColor
+                    local r, g, b
+                    if c then r, g, b = c.r, c.g, c.b
+                    else r, g, b = m.borderR or 0, m.borderG or 0, m.borderB or 0 end
+                    if GradientDrawn(m) then
+                        return Gradient(r, g, b, 1, m.borderGradientDir, m.borderGradientColor, m.borderGradientEndMode)
+                    end
+                    if m.borderUseClassColor then return { mode = "class" } end
+                    if m.useClassColor then return { mode = "accent" } end
+                    return Custom(r, g, b, a)
+                end,
+                keys = function(inst, v, add)
+                    AddAll(add, { "borderUseClassColor", "useClassColor", "borderColor", "borderA", "borderGradientEnabled" })
+                end,
+                set = function(inst, v)
+                    local m = inst.tbl
+                    if GradientDrawn(m) then
+                        GradKeys(m, "borderGradientEnabled", "borderGradientDir").setEnabled(false)
+                    end
+                    if v.mode == "custom" then Look().SetBorderCustom(m, v.r, v.g, v.b, v.a)
+                    else Look().SetBorderMode(m, v.mode) end
+                end,
+            },
+        },
+    })
+end
+
+-------------------------------------------------------------------------------
 --  Windows: Chat Bubbles (profile.chatBubbles: always the Solid style, so no
 --  style control). A profile that never turned the feature on has no table,
 --  and none is made for a look: it has no instance until it does.
