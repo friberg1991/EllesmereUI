@@ -67,6 +67,7 @@ local function CreateIndicatorBtn(name, parent, upAtlas, overAtlas, downAtlas, o
     bg:SetAllPoints(btn)
     bg:SetFrameLevel(btn:GetFrameLevel() - 1)
     btn._bg = bg
+    EBS._RoundBox(bg)
 
     -- Icon sized to preserve the atlas aspect ratio within the button.
     local icon = btn:CreateTexture(nil, "ARTWORK")
@@ -333,6 +334,7 @@ local function CreateGreatVaultBtn(parent)
     bg:SetAllPoints(btn)
     bg:SetFrameLevel(btn:GetFrameLevel() - 1)
     btn._bg = bg
+    EBS._RoundBox(bg)
 
     local whole = btn:CreateTexture(nil, "ARTWORK")
     whole:SetAtlas(GREAT_VAULT_WHOLE_ATLAS)
@@ -444,6 +446,7 @@ local function CreatePortalBtn(parent)
     bg:SetAllPoints(btn)
     bg:SetFrameLevel(btn:GetFrameLevel() - 1)
     btn._bg = bg
+    EBS._RoundBox(bg)
 
     local icon = btn:CreateTexture(nil, "ARTWORK")
     icon:SetTexture("Interface\\Icons\\Spell_Arcane_PortalDalaran")
