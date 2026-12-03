@@ -4,7 +4,7 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 --  Custom minimap skin and layout for EllesmereUI.
 -------------------------------------------------------------------------------
 local ADDON_NAME = ...
-if not (EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI.NewInternals and EllesmereUI.NewCombatQueue and EllesmereUI.NewFrameData and EllesmereUI.PadGamepadUI and EllesmereUI.SetFontFamily and EllesmereUI.MakeRoundedBorder and EllesmereUI.Gradient and EllesmereUI.GetBorderGradientPainter and EllesmereUI.GradientEndColor and EllesmereUI.MakeTooltipLook and EllesmereUI.ShowTooltipFrame and EllesmereUI.HideTooltipFrame and EllesmereUI.KeepTooltipFrame and EllesmereUI.TooltipFontScale) then EUI_CLIENT_BLOCKED = true; return end -- stale-parent guard: a partially updated install (old parent, new child) goes dormant via the line-1 failsafe instead of erroring (the friends tooltip's names and notes take font families through SetFontFamily, and the tracking button reads WoW Forever's Gamepad interface style through PadGamepadUI, and the micro menu takes the parent's rounded outline through MakeRoundedBorder, and the border's gradient paints through GetBorderGradientPainter and, on the Circle disc, through Gradient, its End mode's color through GradientEndColor, and the friends, calendar and Great Vault tooltips take the tooltip look and its show and hide through MakeTooltipLook, ShowTooltipFrame, HideTooltipFrame, KeepTooltipFrame and TooltipFontScale)
+if not (EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI.NewInternals and EllesmereUI.NewCombatQueue and EllesmereUI.NewFrameData and EllesmereUI.PadGamepadUI and EllesmereUI.SetFontFamily and EllesmereUI.MakeRoundedBorder and EllesmereUI.Gradient and EllesmereUI.GetBorderGradientPainter and EllesmereUI.GradientEndColor and EllesmereUI.MakeTooltipLook and EllesmereUI.ShowTooltipFrame and EllesmereUI.HideTooltipFrame and EllesmereUI.KeepTooltipFrame and EllesmereUI.TooltipFontScale and EllesmereUI.RoundCorners and EllesmereUI.RoundedStyleOK and EllesmereUI.SetAuraIconMask) then EUI_CLIENT_BLOCKED = true; return end -- stale-parent guard: a partially updated install (old parent, new child) goes dormant via the line-1 failsafe instead of erroring (the friends tooltip's names and notes take font families through SetFontFamily, and the tracking button reads WoW Forever's Gamepad interface style through PadGamepadUI, and the micro menu takes the parent's rounded outline through MakeRoundedBorder, and the border's gradient paints through GetBorderGradientPainter and, on the Circle disc, through Gradient, its End mode's color through GradientEndColor, and the friends, calendar and Great Vault tooltips take the tooltip look and its show and hide through MakeTooltipLook, ShowTooltipFrame, HideTooltipFrame, KeepTooltipFrame and TooltipFontScale, and rounded corners call RoundCorners, RoundedStyleOK and SetAuraIconMask)
 local ns = select(2, ...)
 EllesmereUI._ModuleNS[ADDON_NAME] = ns  -- LOD options files read this module ns via the registry
 ns.CombatQueue = EllesmereUI.NewCombatQueue(CreateFrame("Frame"))
@@ -236,6 +236,95 @@ local cachedAddonButtons = {}
 local _addonVisible = {}       -- persistent: tracks whether each addon WANTS its button visible
 EBS._suppressVisTrack = false -- flag to suppress tracking during our own Show/Hide calls
 local flyoutOwnedFrames = {}
+
+local MAX_BTN_RADIUS = EllesmereUI.ROUNDED_MAX_RADIUS or 16
+EBS._boxRadius = 0
+local roundBoxes = setmetatable({}, { __mode = "k" })
+local roundIcons = setmetatable({}, { __mode = "k" })
+
+function EBS._AutoButtonRadius(mapRadius)
+    return (mapRadius and mapRadius > 0) and math.min(MAX_BTN_RADIUS, math.floor(mapRadius + 0.5)) or 0
+end
+
+function EBS._ButtonCornerRadius(p, mapRadius)
+    if p and p.buttonCornerRadius ~= nil then
+        local v = math.floor((tonumber(p.buttonCornerRadius) or 0) + 0.5)
+        if v < 0 then return 0 end
+        if v > MAX_BTN_RADIUS then return MAX_BTN_RADIUS end
+        return v
+    end
+    return EBS._AutoButtonRadius(mapRadius)
+end
+
+local function FindAddonIcon(btn)
+    if btn.icon and btn.icon.GetObjectType and btn.icon:GetObjectType() == "Texture" then
+        return btn.icon
+    end
+    if btn.Icon and btn.Icon.GetObjectType and btn.Icon:GetObjectType() == "Texture" then
+        return btn.Icon
+    end
+    for i = 1, select("#", btn:GetRegions()) do
+        local region = select(i, btn:GetRegions())
+        if region and region:GetObjectType() == "Texture" and region:IsShown() then
+            local layer = region:GetDrawLayer()
+            if layer == "ARTWORK" or layer == "BACKGROUND" then
+                return region
+            end
+        end
+    end
+end
+
+function EBS._RoundBox(bg)
+    if not bg then return end
+    roundBoxes[bg] = true
+    if EBS._boxRadius > 0 then EllesmereUI.RoundCorners(bg, EBS._boxRadius) end
+end
+
+function EBS._RoundAddonIcon(btn, radius)
+    if not btn then return end
+    radius = radius or EBS._boxRadius
+    local st = roundIcons[btn]
+    if radius <= 0 then
+        if st and st.icon and st.mask then
+            st.icon:RemoveMaskTexture(st.mask)
+            st.icon = nil
+        end
+        return
+    end
+    local icon = FindAddonIcon(btn)
+    if not icon then return end
+    local w, h = btn:GetWidth() or 0, btn:GetHeight() or 0
+    local sz = math.min(w, h)
+    if sz < 8 then sz = 24 end
+    local shape = math.min(16, math.max(1, math.floor(32 * radius / sz + 0.5)))
+    if not st then
+        local mask = btn:CreateMaskTexture()
+        mask:SetBlockingLoadsRequested(true)
+        mask:SetAllPoints(icon)
+        EllesmereUI.SetAuraIconMask(mask, shape)
+        icon:AddMaskTexture(mask)
+        roundIcons[btn] = { mask = mask, icon = icon }
+    else
+        if st.icon ~= icon then
+            if st.icon then st.icon:RemoveMaskTexture(st.mask) end
+            st.mask:ClearAllPoints()
+            st.mask:SetAllPoints(icon)
+            icon:AddMaskTexture(st.mask)
+            st.icon = icon
+        end
+        EllesmereUI.SetAuraIconMask(st.mask, shape)
+    end
+end
+
+function EBS._SetBoxRadius(radius)
+    radius = math.max(0, math.min(MAX_BTN_RADIUS, math.floor((tonumber(radius) or 0) + 0.5)))
+    local changed = (radius ~= EBS._boxRadius)
+    EBS._boxRadius = radius
+    if changed or radius > 0 then
+        for bg in pairs(roundBoxes) do EllesmereUI.RoundCorners(bg, radius) end
+        for _, btn in ipairs(cachedAddonButtons) do EBS._RoundAddonIcon(btn, radius) end
+    end
+end
 
 -- EBS._HVRevealMapHover (defined in EUI_Minimap_Layout.lua; namespace-scoped, not a
 -- local) is fired by earlier child elements' OnEnter (mail etc.),
