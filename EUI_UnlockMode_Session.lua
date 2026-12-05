@@ -871,11 +871,11 @@ local function SnapshotPositions()
                     if fr then
                         local nPts = fr:GetNumPoints()
                         if nPts and nPts > 0 then
-                            local point, _, relPoint, x, y = fr:GetPoint(1)
+                            local point, relTo, relPoint, x, y = fr:GetPoint(1)
                             if point then
                                 -- relPoint may be a frame object here (not a string) if anchored to
                                 -- a parent frame rather than UIParent; mark this snapshot so RevertPositions skips writing it to SavedVariables.
-                                snapshotPositions[key] = { point = point, relPoint = relPoint, x = x, y = y, _fromLiveFrame = true }
+                                snapshotPositions[key] = { point = point, relTo = relTo, relPoint = relPoint, x = x, y = y, _fromLiveFrame = true }
                             end
                         end
                     end
@@ -1361,6 +1361,12 @@ local function RevertPositions()
                             EllesmereUI.SetFramePoint(bar, snap.point, UIParent, snap.relPoint, snap.x, snap.y)
                         end)
                     end
+                elseif snap then
+                    -- Never saved: back to the live anchor it had when unlock mode opened.
+                    pcall(function()
+                        EllesmereUI.ClearFramePoints(bar)
+                        EllesmereUI.SetFramePoint(bar, snap.point, snap.relTo, snap.relPoint, snap.x, snap.y)
+                    end)
                 elseif bar.UpdateGridLayout then
                     pcall(bar.UpdateGridLayout, bar)
                 end
