@@ -2089,6 +2089,9 @@ local function BuildSliderCore(parent, trackW, trackH, thumbSz, inputW, inputH, 
         committingInput = true
         local raw = tonumber(valBox:GetText())
         local changed = false
+        -- Still the number the box showed (Escape, or a click in and out): nothing to write.
+        -- Compared as shown, as the stored value may sit between steps.
+        if raw and raw == tonumber(FormatVal(currentVal)) then raw = nil end
         if raw then
             raw = math.max(minVal, math.min(maxVal, raw))
             local snapped = SnapStep(raw)
