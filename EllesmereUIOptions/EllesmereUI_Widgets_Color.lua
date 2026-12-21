@@ -194,6 +194,8 @@ local function BuildColorPickerPopup()
         clickOffFrame:UnregisterEvent("GLOBAL_MOUSE_DOWN")
         clickOffFrame:Hide()
     end)
+    -- The options window closing without a press (combat) cancels the picker too.
+    EllesmereUI:RegisterOnHide(function() popup:Hide() end)
 
     local bg = popup:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(); bg:SetColorTexture(0.077, 0.068, 0.058, 1)
