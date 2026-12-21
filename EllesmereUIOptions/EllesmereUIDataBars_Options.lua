@@ -1947,7 +1947,9 @@ initFrame:SetScript("OnEvent", function(self)
         local bdValues, bdOrder = EllesmereUI.GetBorderTextureDropdown()
         local borderRow
         borderRow, h = W:DualRow(parent, y,
-            { type = "dropdown", text = "Border Style",
+            -- undoAfter: the replayed pick painted the style's defaults before
+            -- undo put the rest back.
+            { type = "dropdown", text = "Border Style", undoDeep = true, undoAfter = BorderRepaint,
               values = bdValues, order = bdOrder,
               disabled = BorderHidden, disabledTooltip = "Hide Border", requireState = "disabled",
               getValue = function() return cfg.borderTexture or "solid" end,
