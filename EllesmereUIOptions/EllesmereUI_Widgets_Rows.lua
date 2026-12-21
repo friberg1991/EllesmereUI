@@ -825,8 +825,7 @@ function WidgetFactory:DualRow(parent, yOffset, leftCfg, rightCfg)
             end)
             -- A setter that rebuilds the page can dress this box again for
             -- another row (page reuse): that dress painted itself, so the
-            -- commit's own repaint is skipped (here and after Escape, whose
-            -- focus loss commits too).
+            -- commit's own repaint is skipped.
             local function CommitInput()
                 if committing then return end
                 committing = true
@@ -841,9 +840,11 @@ function WidgetFactory:DualRow(parent, yOffset, leftCfg, rightCfg)
             box:SetScript("OnEnterPressed", CommitInput)
             box:SetScript("OnEditFocusLost", CommitInput)
             box:SetScript("OnEscapePressed", function(self)
-                local gen = PoolGen(self)
+                -- Guarded: ClearFocus fires OnEditFocusLost, which would save the discarded text.
+                committing = true
                 self:ClearFocus()
-                if PoolGen(self) == gen then RefreshInput() end
+                committing = false
+                RefreshInput()
             end)
             RefreshInput()
             controlFrame = box
