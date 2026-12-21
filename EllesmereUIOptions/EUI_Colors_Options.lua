@@ -241,6 +241,12 @@ function EllesmereUI._BuildAccentThemeRow(parent, y)
                   -- Persists per-profile (custom + useClass=false), applies live.
                   EllesmereUI.SetAccentColor(r, g, b)
               end,
+              -- Cancel puts the profile's accent back as it was, unset included.
+              bindPicker = function()
+                  local p = EllesmereUI.GetActiveProfileData()
+                  return EllesmereUI.SetAccentColor,
+                      p and EllesmereUI.KeySnapshot(p, EllesmereUI.RefreshAccent, "euiAccent")
+              end,
               onClick = function(self)
                   if select(1, EllesmereUI.GetActiveAccentState()) then
                       -- Switch class -> custom: clear the per-profile class flag and re-resolve (profile custom -> global -> theme).
