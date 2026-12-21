@@ -524,7 +524,7 @@ initFrame:SetScript("OnEvent", function(self)
                               Set("showTopLine", false)
                           else
                               Set("showTopLine", true)
-                              Set("topLinePos", v == "below" and "below" or nil)
+                              if EUI_TAB then Set("topLinePos", v == "below" and "below" or nil) end
                           end
                           ApplyBg()
                           EllesmereUI:RefreshPage()
